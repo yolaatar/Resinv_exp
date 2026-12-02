@@ -73,7 +73,10 @@ case "${DATASET}" in
     tem1) DATA_DIR="${TEM1_DIR}"; SPLIT_ARGS=(--split-file "${TEM1_DIR}/subject_split.json"); NATIVE_PX=0.00236 ;;
     tem2) DATA_DIR="${HOME}/resinv_exp/data/testset_armand_uaxon"; SPLIT_ARGS=(); NATIVE_PX=0.00493 ;;
     tem2release) DATA_DIR="${HOME}/resinv_exp/data/tem2_release_gt"; SPLIT_ARGS=(); NATIVE_PX=0.00493 ;;
-    *) echo "Unknown DATASET ${DATASET} (tem1, tem2 or tem2release)"; exit 1 ;;
+    # Size tests (prepare_size_tests.py): TEM1 test images stitched into large mosaics, TEM2 release cut into tiles.
+    tem1mosaic) DATA_DIR="${HOME}/resinv_exp/data/tem1_mosaic"; SPLIT_ARGS=(); NATIVE_PX=0.00236 ;;
+    tem2tiles) DATA_DIR="${HOME}/resinv_exp/data/tem2_release_tiles"; SPLIT_ARGS=(); NATIVE_PX=0.00493 ;;
+    *) echo "Unknown DATASET ${DATASET} (tem1, tem2, tem2release, tem1mosaic or tem2tiles)"; exit 1 ;;
 esac
 # shellcheck disable=SC1091
 source "${RESINV_VENV:-${HOME}/resinv_exp/venv_resinv_v2}/bin/activate"
