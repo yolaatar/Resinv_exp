@@ -90,6 +90,8 @@ eval "$(bash "${HERE}/train_paper.sh" --list | awk -v k="${MODEL_KEY}" '$1==k {p
 [ -n "${DS_NAME:-}" ] || { echo "Unknown model key ${MODEL_KEY}"; exit 1; }
 
 MODEL_DIR="${BASE}/nnUNet_results/${DS_NAME}/${TRAINER}__${PLANS}__2d"
+# Models trained with mirror padding are evaluated with mirror padding (evaluate_nnunet.py use_reflect_padding).
+case "${TRAINER}" in *ReflectPad*) export RESINV_PAD_MODE=reflect ;; esac
 [ -f "${MODEL_DIR}/fold_${FOLD}/${CHECKPOINT}" ] || { echo "Missing ${MODEL_DIR}/fold_${FOLD}/${CHECKPOINT}"; exit 1; }
 SUFFIX=""
 [ "${CHECKPOINT}" = checkpoint_final.pth ] || SUFFIX="_${CHECKPOINT%.pth}"

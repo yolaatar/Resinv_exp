@@ -51,6 +51,7 @@ Tested with: nnunetv2==2.2.1
 """
 
 import argparse
+import os
 import csv
 import json
 import random
@@ -186,6 +187,32 @@ def predict(predictor, img_arr: np.ndarray) -> np.ndarray:
     return seg
 
 
+def use_reflect_padding():
+    """Pad inputs smaller than the patch by mirroring instead of zeros, as the ReflectPad trainers saw in training.
+
+    nnUNetPredictor pads with pad_nd_image(..., 'constant', {'value': 0}); only the padded values change here, the
+    slicer that crops the prediction back is the stock one. Done in numpy, because torch's reflect padding refuses
+    pads wider than the image (small coarse inputs)."""
+    import nnunetv2.inference.predict_from_raw_data as pfr
+    stock = pfr.pad_nd_image
+
+    def pad(image, new_shape=None, mode="constant", kwargs=None, return_slicer=False, shape_must_be_divisible_by=None):
+        padded, slicer = stock(image, new_shape, "constant", {"value": 0}, True, shape_must_be_divisible_by)
+        widths = [(s.start or 0, n - (s.stop if s.stop is not None else n)) for s, n in zip(slicer, padded.shape)]
+        if any(w != (0, 0) for w in widths):
+            arr = image.cpu().numpy() if torch.is_tensor(image) else np.asarray(image)
+            for ax, w in enumerate(widths):
+                if w != (0, 0):
+                    width = [(0, 0)] * arr.ndim
+                    width[ax] = w
+                    arr = np.pad(arr, width, mode="reflect" if arr.shape[ax] > 1 else "edge")
+            padded = torch.from_numpy(np.ascontiguousarray(arr)).to(image.device, image.dtype) if torch.is_tensor(image) else arr
+        return (padded, slicer) if return_slicer else padded
+
+    pfr.pad_nd_image = pad
+    print("Inference padding: reflect")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-dir", type=Path, required=True,
@@ -223,6 +250,8 @@ def main():
     args = parser.parse_args()
 
     from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
+    if os.environ.get("RESINV_PAD_MODE") == "reflect":
+        use_reflect_padding()
 
     device = torch.device("cuda", args.gpu_id)
     split_path = args.split_file if args.split_file else (args.data_dir / "subject_split.json")

@@ -133,3 +133,56 @@ class nnUNetTrainerScaleAugLogWide(nnUNetTrainerScaleAug):
     # TEM1 images are 2286 x 3762 and the patch 768 x 1152: 2 * image - patch per axis. Stock crop is
     # 1355 x 1355, uncapped would be ~7800 x 7800.
     MAX_INITIAL_PATCH = (2 * 2286 - 768, 2 * 3762 - 1152)  # (3804, 6372)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Reflect padding (12-10): no zero frame around small inputs.
+#
+# Images smaller than the patch (every 10 and 16 nm copy of multires_fine) reach the network inside a frame of
+# zeros (the mean grey after z-scoring), and the model appears to read that frame as a cue for coarse pixel
+# sizes. Here the patch is filled by mirroring the image across its borders instead, so the filler is tissue at
+# the right scale. The mask is mirrored the same way, so labels follow the mirrored tissue. Inference must pad the
+# same way: evaluate_nnunet.py does when RESINV_PAD_MODE=reflect (run_eval_paper.sh sets it for these trainers).
+# The rotation/scaling of SpatialTransform still fills its own out-of-image corners with zeros, as in every model.
+# ---------------------------------------------------------------------------------------------------------
+from nnunetv2.training.dataloading import data_loader as _dl_mod
+from nnunetv2.training.dataloading.data_loader import nnUNetDataLoader
+
+
+def crop_and_pad_reflect(array, bbox, pad_value=None, cast_cropped_to=None):
+    """crop_and_pad_nd with mirror padding: bbox covers the trailing (spatial) axes, as in acvl_utils."""
+    lead = array.ndim - len(bbox)
+    shape = array.shape[lead:]
+    valid = tuple(slice(max(0, lo), min(s, hi)) for (lo, hi), s in zip(bbox, shape))
+    pads = [(0, 0)] * lead + [(max(0, -lo), max(0, hi - s)) for (lo, hi), s in zip(bbox, shape)]
+    out = np.asarray(array[(slice(None),) * lead + valid])
+    if cast_cropped_to is not None:
+        out = out.astype(cast_cropped_to)
+    for ax, p in enumerate(pads):
+        if p != (0, 0):
+            # per axis: a size-1 axis (the depth of 2D data) cannot be reflected; numpy repeats the reflection
+            # when a pad is wider than the axis (small coarse copies)
+            width = [(0, 0)] * out.ndim
+            width[ax] = p
+            out = np.pad(out, width, mode="reflect" if out.shape[ax] > 1 else "edge")
+    return out
+
+
+class ReflectPadDataLoader(nnUNetDataLoader):
+    def generate_train_batch(self):
+        # Patched inside the worker process itself, so this holds whether the augmenter forks or spawns.
+        _dl_mod.crop_and_pad_nd = crop_and_pad_reflect
+        return super().generate_train_batch()
+
+
+class nnUNetTrainerReflectPad(nnUNetTrainer):
+    """Stock trainer, mirror padding instead of zero padding when a patch extends past the image."""
+
+    def get_dataloaders(self):
+        import nnunetv2.training.nnUNetTrainer.nnUNetTrainer as _tr_mod
+        stock = _tr_mod.nnUNetDataLoader
+        _tr_mod.nnUNetDataLoader = ReflectPadDataLoader
+        try:
+            return super().get_dataloaders()
+        finally:
+            _tr_mod.nnUNetDataLoader = stock
