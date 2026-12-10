@@ -31,6 +31,7 @@ if [ -f "${BASE}/nnUNet_results/$(bash "${P}/train_paper.sh" --list | awk -v k="
     step "eval tem1"        env DATASET=tem1 bash "${P}/run_eval_paper.sh" "${KEY}" 0 "${GPU}"
     step "eval tem2release" env DATASET=tem2release bash "${P}/run_eval_paper.sh" "${KEY}" 0 "${GPU}"
     step "eval tem2tiles"   env DATASET=tem2tiles PX_SIZES="0.00493 0.007 0.01 0.016 0.0213" bash "${P}/run_eval_paper.sh" "${KEY}" 0 "${GPU}"
+    step "eval tem2tilesfov" env DATASET=tem2tilesfov PX_SIZES="0.00493 0.007 0.01 0.016 0.0213" bash "${P}/run_eval_paper.sh" "${KEY}" 0 "${GPU}"
     step "eval tem1mosaic"  env DATASET=tem1mosaic PX_SIZES="0.00493 0.007 0.01 0.016 0.0213" bash "${P}/run_eval_paper.sh" "${KEY}" 0 "${GPU}"
     step "eval tem2"        env DATASET=tem2 bash "${P}/run_eval_paper.sh" "${KEY}" 0 "${GPU}"
 else

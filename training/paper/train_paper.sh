@@ -87,6 +87,12 @@ lookup_model() {
         # Mirror padding (12-10): multires_fine's data and plans, but patches that extend past a small image are filled
         # by mirroring the image (and mask) instead of zeros, in training and at inference (RESINV_PAD_MODE=reflect).
         multires_fine_reflect)   DS_ID=110; DS_NAME=Dataset110_TEM1_multires_fine; EXTRA="0.00118 0.007 0.01 0.016"; NATIVE_COPIES=2; TRAINER=nnUNetTrainerReflectPad ;;
+        # 2 x 2 padding design with multires_fine (zeros at input and in convolutions): input reflect above, convolutions
+        # only, and both. Plus mosaics (Dataset113) with input reflect.
+        multires_fine_convreflect)   DS_ID=110; DS_NAME=Dataset110_TEM1_multires_fine; EXTRA="0.00118 0.007 0.01 0.016"; NATIVE_COPIES=2; TRAINER=nnUNetTrainerConvReflect ;;
+        multires_fine_reflectall)    DS_ID=110; DS_NAME=Dataset110_TEM1_multires_fine; EXTRA="0.00118 0.007 0.01 0.016"; NATIVE_COPIES=2; TRAINER=nnUNetTrainerReflectPadConv ;;
+        multires_fine_mosaic_reflect) DS_ID=113; DS_NAME=Dataset113_TEM1_multires_fine_mosaic; EXTRA="0.00118 0.007 0.01 0.016"; NATIVE_COPIES=2; TRAINER=nnUNetTrainerReflectPad
+                                      MOSAIC_ARGS="--mosaic-px 0.01 0.016 --mosaics-per-subject 4" ;;
         multires_fine_mosaicpad) DS_ID=114; DS_NAME=Dataset114_TEM1_multires_fine_mosaicpad; EXTRA="0.00118 0.007 0.01 0.016"; NATIVE_COPIES=2
                                  MOSAIC_ARGS="--mosaic-px 0.01 0.016 --mosaics-per-subject 4 --crop-px 0.00236 0.00118" ;;
         # Batch 3: architecture check (ResEnc M), same data as batch 1
@@ -111,7 +117,7 @@ lookup_model() {
     esac
 }
 
-ALL_KEYS="control multires da5 da5_multires scaleaug scaleaug_p05 scaleaug_wide multires2 multires8 multires_to7 multires_gap7 multires_gap10 multires_to10 multires_native3 multires_fine multires_fine_p2x multires_fine_mosaic multires_fine_mosaicpad multires_fine_reflect control_resenc multires_resenc control_tem2 multires_tem2"
+ALL_KEYS="control multires da5 da5_multires scaleaug scaleaug_p05 scaleaug_wide multires2 multires8 multires_to7 multires_gap7 multires_gap10 multires_to10 multires_native3 multires_fine multires_fine_p2x multires_fine_mosaic multires_fine_mosaicpad multires_fine_reflect multires_fine_convreflect multires_fine_reflectall multires_fine_mosaic_reflect control_resenc multires_resenc control_tem2 multires_tem2"
 
 if [ "${1:-}" = "--list" ]; then
     printf "%-16s %-30s %-30s %-26s %-18s %s\n" KEY DATASET TRAINER PLANS LABELS EXTRA_PX
@@ -272,6 +278,7 @@ with_lock "${REF_NAME}" plan_reference
 with_lock "${DS_NAME}" prepare_target
 with_lock "${DS_NAME}" make_splits
 PREPROC_SECONDS="$(cat "${nnUNet_preprocessed}/${DS_NAME}/.done_${PLANS}" 2>/dev/null || echo null)"
+if [ "${PREP_ONLY:-0}" = 1 ]; then log "PREP_ONLY: ${DS_NAME} prepared and split, not training"; exit 0; fi
 
 OUT_DIR="${nnUNet_results}/${DS_NAME}/${TRAINER}__${PLANS}__2d/fold_${FOLD}"
 if [ -f "${OUT_DIR}/checkpoint_final.pth" ]; then

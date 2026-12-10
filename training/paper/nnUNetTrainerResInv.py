@@ -186,3 +186,34 @@ class nnUNetTrainerReflectPad(nnUNetTrainer):
             return super().get_dataloaders()
         finally:
             _tr_mod.nnUNetDataLoader = stock
+
+
+# Mirror padding inside the network (12-10). Every 3x3 convolution of the U-Net pads its feature map with zeros
+# at the border, which can leak image size into the features (Graziani et al., 2021). These variants switch every
+# convolution to reflect padding. The network is built by build_network_architecture both in training and in
+# nnUNetPredictor, so inference uses the same padding without any other change.
+def _reflect_convs(network):
+    import torch.nn as nn
+    n = 0
+    for m in network.modules():
+        if isinstance(m, (nn.Conv1d, nn.Conv2d, nn.Conv3d)) and any(p > 0 for p in m.padding):
+            m.padding_mode = "reflect"
+            n += 1
+    print(f"Reflect padding in {n} convolutions")
+    return network
+
+
+class nnUNetTrainerConvReflect(nnUNetTrainer):
+    """Stock input padding (zeros), reflect padding inside every convolution."""
+
+    @staticmethod
+    def build_network_architecture(*args, **kwargs):
+        return _reflect_convs(nnUNetTrainer.build_network_architecture(*args, **kwargs))
+
+
+class nnUNetTrainerReflectPadConv(nnUNetTrainerReflectPad):
+    """No zeros anywhere: reflect padding of the input patch and inside every convolution."""
+
+    @staticmethod
+    def build_network_architecture(*args, **kwargs):
+        return _reflect_convs(nnUNetTrainer.build_network_architecture(*args, **kwargs))
