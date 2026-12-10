@@ -78,7 +78,9 @@ case "${DATASET}" in
     # Size tests (prepare_size_tests.py): TEM1 test images stitched into large mosaics, TEM2 release cut into tiles.
     tem1mosaic) DATA_DIR="${HOME}/resinv_exp/data/tem1_mosaic"; SPLIT_ARGS=(); NATIVE_PX=0.00236 ;;
     tem2tiles) DATA_DIR="${HOME}/resinv_exp/data/tem2_release_tiles"; SPLIT_ARGS=(); NATIVE_PX=0.00493 ;;
-    *) echo "Unknown DATASET ${DATASET} (tem1, tem2, tem2release, tem1mosaic or tem2tiles)"; exit 1 ;;
+    # The same 8 release images cut into tiles with the field of view of a TEM1 image (prepare_size_tests.py --tem1-fov).
+    tem2tilesfov) DATA_DIR="${HOME}/resinv_exp/data/tem2_release_tiles_tem1fov"; SPLIT_ARGS=(); NATIVE_PX=0.00493 ;;
+    *) echo "Unknown DATASET ${DATASET} (tem1, tem2, tem2release, tem1mosaic, tem2tiles or tem2tilesfov)"; exit 1 ;;
 esac
 # shellcheck disable=SC1091
 source "${RESINV_VENV:-${HOME}/resinv_exp/venv_resinv_v2}/bin/activate"

@@ -57,7 +57,10 @@ def mosaics(tem1, out, cols=3, rows=4):
               ", ".join(p.stem.replace("_TEM", "") for p in group))
 
 
-def tiles(release, out, size=600, grid=3):
+def tiles(release, out, size=600, grid=3, size_w=None, grid_x=None):
+    """Tiles of size x size px on a grid x grid layout; size_w / grid_x give non-square tiles and layouts."""
+    size_h, size_w = size, size_w or size
+    grid_y, grid_x = grid, grid_x or grid
     for img in sorted(release.glob("sub-*/micr/*_TEM.png")):
         if "acq-roi" in img.name:  # the two sub-373C ROIs are already small
             continue
@@ -66,29 +69,36 @@ def tiles(release, out, size=600, grid=3):
         lab = release / "derivatives" / "labels" / subject / "micr"
         masks = {c: np.array(Image.open(lab / f"{img.stem}_seg-{c}-manual.png")) for c in ("axon", "myelin")}
         h, w = a.shape
-        ys = np.linspace(0, h - size, grid).astype(int)
-        xs = np.linspace(0, w - size, grid).astype(int)
+        ys = np.linspace(0, h - size_h, grid_y).astype(int)
+        xs = np.linspace(0, w - size_w, grid_x).astype(int)
         micr = out / subject / "micr"
         for i, y in enumerate(ys):
             for j, x in enumerate(xs):
                 stem = img.stem.replace("_TEM", f"_tile-{i}{j}_TEM")
-                save(a[y:y + size, x:x + size], micr / f"{stem}.png")
+                save(a[y:y + size_h, x:x + size_w], micr / f"{stem}.png")
                 for c, m in masks.items():
-                    save(m[y:y + size, x:x + size], out / "derivatives" / "labels" / subject / "micr"
+                    save(m[y:y + size_h, x:x + size_w], out / "derivatives" / "labels" / subject / "micr"
                          / f"{stem}_seg-{c}-manual.png")
         sidecar(micr, subject, 0.00493)
-        print(f"{img.stem}: {grid * grid} tiles of {size} px")
+        print(f"{img.stem}: {grid_x * grid_y} tiles of {size_w} x {size_h} px")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tem1", type=Path, required=True)
+    ap.add_argument("--tem1", type=Path)
     ap.add_argument("--release-gt", type=Path, required=True)
-    ap.add_argument("--out-mosaic", type=Path, required=True)
+    ap.add_argument("--out-mosaic", type=Path)
     ap.add_argument("--out-tiles", type=Path, required=True)
+    # --tem1-fov: tiles with the field of view of a TEM1 image (3762 x 2286 px at 2.36 nm = 1801 x 1094 px at
+    # 4.93 nm, 2 x 4 per image), which at every coarse pixel size have the size of the TEM1 training copies.
+    ap.add_argument("--tem1-fov", action="store_true")
     args = ap.parse_args()
-    mosaics(args.tem1, args.out_mosaic)
-    tiles(args.release_gt, args.out_tiles)
+    if args.out_mosaic:
+        mosaics(args.tem1, args.out_mosaic)
+    if args.tem1_fov:
+        tiles(args.release_gt, args.out_tiles, size=1094, grid=4, size_w=1801, grid_x=2)
+    else:
+        tiles(args.release_gt, args.out_tiles)
 
 
 if __name__ == "__main__":
