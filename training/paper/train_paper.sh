@@ -46,7 +46,7 @@ PLANS_P2X="nnUNetPlans_ref102_p2x"   # same network as PLANS_DEFAULT, patch 2x w
 # trainer, plans kind, gated (1 = needs ALLOW_GATED=1, design not settled yet).
 # ---------------------------------------------------------------------------
 lookup_model() {
-    GATED=0; PLANS_KIND=default; TRAINER=nnUNetTrainer; SOURCE=TEM1; LABELS="axon,myelin"; NATIVE_COPIES=1
+    GATED=0; PLANS_KIND=default; TRAINER=nnUNetTrainer; SOURCE=TEM1; LABELS="axon,myelin"; NATIVE_COPIES=1; MOSAIC_ARGS=""
     case "$1" in
         # Batch 1: core comparison + blur ablation
         control)        DS_ID=101; DS_NAME=Dataset101_TEM1_control;   EXTRA="" ;;
@@ -77,6 +77,15 @@ lookup_model() {
         # Same data, patch 2x wider per side (4x the pixels): at 1.18 nm a patch then covers 1.8 x 2.7 um,
         # the field of view native images get with the default patch. Same network, batch size 2.
         multires_fine_p2x) DS_ID=110; DS_NAME=Dataset110_TEM1_multires_fine; EXTRA="0.00118 0.007 0.01 0.016"; NATIVE_COPIES=2; PLANS_KIND=p2x ;;
+        # Padding shortcut (12-10): multires_fine's 10 and 16 nm copies are all smaller than the patch, so coarse tissue
+        # is only seen inside padding and large coarse inputs collapse. Same cases (hardlinked from Dataset110) plus
+        # 4 single-subject 3 x 3 mosaics per subject at 10 and 16 nm that fill the patch (prepare_mosaic_dataset.py).
+        # _mosaicpad also adds one crop smaller than the patch per image at 2.36 and 1.18 nm, so padding no longer
+        # marks coarse pixel sizes.
+        multires_fine_mosaic)    DS_ID=113; DS_NAME=Dataset113_TEM1_multires_fine_mosaic; EXTRA="0.00118 0.007 0.01 0.016"; NATIVE_COPIES=2
+                                 MOSAIC_ARGS="--mosaic-px 0.01 0.016 --mosaics-per-subject 4" ;;
+        multires_fine_mosaicpad) DS_ID=114; DS_NAME=Dataset114_TEM1_multires_fine_mosaicpad; EXTRA="0.00118 0.007 0.01 0.016"; NATIVE_COPIES=2
+                                 MOSAIC_ARGS="--mosaic-px 0.01 0.016 --mosaics-per-subject 4 --crop-px 0.00236 0.00118" ;;
         # Batch 3: architecture check (ResEnc M), same data as batch 1
         control_resenc)  DS_ID=101; DS_NAME=Dataset101_TEM1_control;   EXTRA="";  PLANS_KIND=resenc ;;
         multires_resenc) DS_ID=102; DS_NAME=Dataset102_TEM1_multires4; EXTRA="0.007 0.01 0.016"; PLANS_KIND=resenc ;;
@@ -99,7 +108,7 @@ lookup_model() {
     esac
 }
 
-ALL_KEYS="control multires da5 da5_multires scaleaug scaleaug_p05 scaleaug_wide multires2 multires8 multires_to7 multires_gap7 multires_gap10 multires_to10 multires_native3 multires_fine multires_fine_p2x control_resenc multires_resenc control_tem2 multires_tem2"
+ALL_KEYS="control multires da5 da5_multires scaleaug scaleaug_p05 scaleaug_wide multires2 multires8 multires_to7 multires_gap7 multires_gap10 multires_to10 multires_native3 multires_fine multires_fine_p2x multires_fine_mosaic multires_fine_mosaicpad control_resenc multires_resenc control_tem2 multires_tem2"
 
 if [ "${1:-}" = "--list" ]; then
     printf "%-16s %-30s %-30s %-26s %-18s %s\n" KEY DATASET TRAINER PLANS LABELS EXTRA_PX
@@ -212,8 +221,16 @@ prepare_target() {  # raw dataset + transferred plans + preprocessing for the mo
     # whose content is the preprocessing time in seconds.
     local marker="${nnUNet_preprocessed}/${DS_NAME}/.done_${PLANS}"
     [ -f "${marker}" ] && return
-    # shellcheck disable=SC2086
-    prepare_raw "${DS_ID}" "${DS_NAME}" "${DATA_DIR}" "${ORIGINAL_PX}" "${SPLIT_FILE}" "${LABELS}" ${EXTRA}
+    if [ -n "${MOSAIC_ARGS}" ]; then
+        # Built on top of multires_fine's raw cases, which must exist (bash train_paper.sh multires_fine ... built them).
+        # shellcheck disable=SC2086
+        python "${SCRIPTS_DIR}/prepare_mosaic_dataset.py" --source "${nnUNet_raw}/Dataset110_TEM1_multires_fine" \
+            --data-dir "${DATA_DIR}" --nnunet-raw "${nnUNet_raw}" --dataset-id "${DS_ID}" --dataset-name "${DS_NAME}" \
+            --original-px "${ORIGINAL_PX}" ${MOSAIC_ARGS} 2>&1 | tee -a "${LOG}"
+    else
+        # shellcheck disable=SC2086
+        prepare_raw "${DS_ID}" "${DS_NAME}" "${DATA_DIR}" "${ORIGINAL_PX}" "${SPLIT_FILE}" "${LABELS}" ${EXTRA}
+    fi
     local t0=${SECONDS}
     if [ "${DS_ID}" != "${REF_ID}" ]; then
         log "Transferring ${PLANS} from ${REF_NAME} to ${DS_NAME}"

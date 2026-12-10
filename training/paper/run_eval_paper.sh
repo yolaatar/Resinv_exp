@@ -18,6 +18,8 @@
 #   the true one, i.e. wrong metadata. Results go to <model>_canonical_err<k>_f<fold>.
 #
 #   PX_SIZES="0.00236 0.01": evaluate only these pixel sizes (um/px) instead of the full grid.
+#   RESULTS_TAG=_7nm: suffix for the result name (multires_fine_f0_7nm), so a run on extra sizes does not
+#   overwrite the existing results of the same model.
 #
 #   TIMING_IMAGES=N: inference-time run only. Segments the same N test images (fixed random
 #   sample) across the grid, writes timing.csv under results_paper/timing/, and skips scoring.
@@ -101,7 +103,7 @@ if [ -n "${CANONICAL_PX:-}" ]; then
 elif [ -n "${CANONICAL_PX_ERROR:-}" ]; then
     echo "CANONICAL_PX_ERROR needs CANONICAL_PX"; exit 1
 fi
-NAME="${LABEL}_f${FOLD}${SUFFIX}"
+NAME="${LABEL}_f${FOLD}${SUFFIX}${RESULTS_TAG:-}"   # RESULTS_TAG: e.g. _7nm, a partial rerun that must not overwrite
 OUT="${RESULTS}/${DATASET}"
 TIMING_ARGS=()
 if [ -n "${TIMING_IMAGES:-}" ]; then
