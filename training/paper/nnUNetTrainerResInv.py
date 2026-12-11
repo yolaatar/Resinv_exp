@@ -207,13 +207,19 @@ class nnUNetTrainerConvReflect(nnUNetTrainer):
     """Stock input padding (zeros), reflect padding inside every convolution."""
 
     @staticmethod
-    def build_network_architecture(*args, **kwargs):
-        return _reflect_convs(nnUNetTrainer.build_network_architecture(*args, **kwargs))
+    def build_network_architecture(plans_manager, configuration_manager, num_input_channels, num_output_channels,
+                                   enable_deep_supervision=True):
+        # Explicit 2.8.1 signature: nnUNetTrainer.initialize inspects it for 'plans_manager' to pick the call path.
+        return _reflect_convs(nnUNetTrainer.build_network_architecture(
+            plans_manager, configuration_manager, num_input_channels, num_output_channels, enable_deep_supervision))
 
 
 class nnUNetTrainerReflectPadConv(nnUNetTrainerReflectPad):
     """No zeros anywhere: reflect padding of the input patch and inside every convolution."""
 
     @staticmethod
-    def build_network_architecture(*args, **kwargs):
-        return _reflect_convs(nnUNetTrainer.build_network_architecture(*args, **kwargs))
+    def build_network_architecture(plans_manager, configuration_manager, num_input_channels, num_output_channels,
+                                   enable_deep_supervision=True):
+        # Explicit 2.8.1 signature: nnUNetTrainer.initialize inspects it for 'plans_manager' to pick the call path.
+        return _reflect_convs(nnUNetTrainer.build_network_architecture(
+            plans_manager, configuration_manager, num_input_channels, num_output_channels, enable_deep_supervision))
